@@ -2,6 +2,8 @@
 
 A local prototype agent created with **agents-cli**.  
 It can use either a free **Gemini** model (via API key) or a local **Ollama** model (via LiteLLM).
+A simple Google ADK agent that can write data to Google Drive using the official Google Drive MCP server.
+Has calculate and get_current_time tools.
 
 ## 1. Create the project
 
@@ -15,8 +17,7 @@ agents-cli install
 
 ```bash
 uv add litellm
-# or
-pip install litellm
+uv add "google-adk[mcp]" google-auth-oauthlib google-auth
 ```
 
 ## 3. Configure `.env`
@@ -37,7 +38,32 @@ OLLAMA_API_BASE=http://localhost:11434
 
 > **Note:** Comment out `GOOGLE_GENAI_USE_ENTERPRISE=true` (and the related Google Cloud lines) when you only want to use a Gemini API key from AI Studio. Leaving it enabled makes the agent look for Application Default Credentials (ADC) and causes the “DefaultCredentialsError”.
 
-## 4. Edit `app/agent.py`
+## 4. Google Cloud setup (for Drive MCP)
+
+1. Create or select a project in [Google Cloud Console](https://console.cloud.google.com/).
+2. Enable these APIs:
+   - **Google Drive API**
+   - **Drive MCP API** (`drivemcp.googleapis.com`)
+3. Go to **Google Auth Platform → Clients → Create Client**.
+4. Choose **Desktop app**.
+5. Select **“Use this client for an AI-powered agent”**.
+6. Download the JSON and save it as `client_secret.json` in the **project root**.
+
+## 5. Authenticate and create token.json
+
+1. Place `client_secret.json` in the project root.
+2. Run the `auth.py` in the project app folder
+
+```bash
+python auth.py
+```
+
+3. A browser will open. Sign in and approve access.  
+   This creates `token.json` in the project root/app folder. Place it in root folder.
+
+> **If you get “Access blocked”**: Go to **Google Auth Platform → Audience** and add your email as a **Test user**.
+
+## 6. Edit `app/agent.py`
 
 ### Switch model
 
@@ -67,7 +93,7 @@ The file already contains sample tools.
 Edit or replace the tool functions (`calculate`, `get_current_time`, etc.) to match what you need.  
 Each tool is a normal Python function with a docstring — the docstring is used by the model to decide when to call it.
 
-## 5. Run the agent
+## 7. Run the agent
 
 ```bash
 agents-cli playground

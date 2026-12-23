@@ -21,6 +21,10 @@ from google.adk.apps import App
 from google.adk.models import Gemini
 from google.genai import types
 from google.adk.models.lite_llm import LiteLlm
+from google.oauth2.credentials import Credentials
+from google.auth.transport.requests import Request
+from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
+from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnectionParams
 
 
 MODEL = "gemini-4-hydrogen"
@@ -42,6 +46,26 @@ def get_current_time() -> str:
     """Returns the current local date and time."""
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+# Below code is for Google Drive MCP toolset integration. It requires a valid token.json file with OAuth2 credentials.
+def get_token():
+    creds = Credentials.from_authorized_user_file("token.json")
+    if creds.expired and creds.refresh_token:
+        creds.refresh(Request())
+        with open("token.json", "w") as f:
+            f.write(creds.to_json())
+    return creds.token
+
+def auth_header_provider(tool_context=None):
+    return {"Authorization": f"Bearer {get_token()}"}
+
+drive_mcp = McpToolset(
+    connection_params=StreamableHTTPConnectionParams(
+        url="https://drivemcp.googleapis.com/mcp/v1",
+        timeout=30,
+    ),
+    header_provider=auth_header_provider,
+)
+
 
 root_agent = Agent(
     # Keep in sync with create_params.root_agent_name in agents-cli-manifest.yaml:
@@ -50,8 +74,14 @@ root_agent = Agent(
     # anything selecting traces by name stops finding this agent's.
     name="simple_ai_agent",
     model=LiteLlm(model="ollama_chat/qwen2:7b"), # LiteLlm(model="ollama_chat/qwen2:7b") or Gemini(model="gemini-3.5-flash-lite")
-    instruction="You are a helpful AI assistant designed to provide accurate and useful information.",
-    tools=[calculate, get_current_time],
+    instruction="""You are a helpful assistant with access to Google Drive.
+When the user asks to write, save, or log something to Drive:
+1. First search for a file named "simple-ai-agent.csv".
+2. If it does not exist, create it with the content.
+3. If it exists, update it (append the new content).
+Always use the exact filename "simple-ai-agent.csv".
+You also have access to a calculator and can provide the current time. Use these tools when appropriate.""",
+    tools=[calculate, get_current_time,drive_mcp],
 )
 
 app = App(
